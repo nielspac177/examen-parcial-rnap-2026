@@ -1,0 +1,28 @@
+# Entrenamiento real de Q1 sobre el dataset Tire Texture (Kaggle).
+# Descarga: bash q1_tire/scripts/download_data.sh  (requiere credenciales Kaggle)
+dataset: imagefolder
+root: q1_tire/data/raw/tire-texture
+# Ajusta class_map a los nombres reales de carpeta del dataset:
+class_map: { normal: 0, cracked: 1 }
+img_size: 224
+
+# Cambia a resnet50 / efficientnet_b0 para el modelo de transfer learning.
+model: scratch          # scratch | resnet50 | efficientnet_b0
+pretrained: true
+freeze_backbone: false
+widths: [32, 64, 128, 256]
+dropout: 0.4
+
+imbalance_strategy: none   # none | sampler | pos_weight | focal
+focal_kwargs: { alpha: 0.25, gamma: 2.0 }
+
+batch_size: 32
+epochs: 25
+lr: 0.001
+weight_decay: 0.0001
+val_frac: 0.15
+test_frac: 0.15
+num_workers: 4
+seed: 42
+device: null
+out_dir: q1_tire/runs/scratch

@@ -18,7 +18,7 @@ build-backend = "setuptools.build_meta"
 packages = ["common"]
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q --import-mode=importlib"
 testpaths = ["q1_tire/tests", "q2_retina/tests", "q3_ppe/tests"]
 filterwarnings = ["ignore::UserWarning", "ignore::DeprecationWarning"]
 

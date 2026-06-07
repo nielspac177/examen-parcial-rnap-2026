@@ -1,0 +1,27 @@
+# Entrenamiento real de la U-Net sobre STARE (descarga: make data-stare).
+# Pensado para Apple Silicon (MPS) o GPU; en CPU es lento pero corre.
+dataset: stare
+root: q2_retina/data/raw/STARE
+annotator: ah
+use_clahe: true
+
+model: unet            # opciones: unet | attention_unet | unetpp
+base_channels: 32
+depth: 4
+dropout: 0.1
+
+loss: combo            # bce | dice | focal | tversky | combo
+loss_kwargs: { bce_weight: 0.5 }
+
+patch: 96
+patches_per_epoch: 1000
+batch_size: 32
+epochs: 60
+lr: 0.001
+weight_decay: 0.0001
+val_frac: 0.25
+eval_every: 2
+num_workers: 4
+seed: 42
+device: null           # null = autodetecta (mps/cuda/cpu)
+out_dir: q2_retina/runs/unet_stare

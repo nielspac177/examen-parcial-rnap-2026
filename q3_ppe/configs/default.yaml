@@ -1,0 +1,17 @@
+# Entrenamiento real del detector YOLO de EPP.
+# Requiere: pip install ultralytics  +  un dataset en formato YOLO (ver README).
+data_yaml: q3_ppe/data/raw/ppe/data.yaml
+
+model: yolov8n.pt        # backbone preentrenado (n=nano; usar s/m con más GPU)
+epochs: 50
+imgsz: 640               # resolución de entrada
+batch: 16
+mosaic: 1.0              # aumento mosaico activado (ablación: probar 0.0)
+close_mosaic: 10         # desactiva mosaico en las últimas 10 épocas
+lr0: 0.01
+patience: 20
+seed: 42
+device: null             # null = autodetecta (mps/cuda/cpu)
+project: q3_ppe/runs
+name: yolo_ppe
+extra: {}
