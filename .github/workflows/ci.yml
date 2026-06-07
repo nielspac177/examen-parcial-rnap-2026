@@ -1,0 +1,43 @@
+name: CI (smoke + tests)
+
+# Verifica de forma automatica que el pipeline corre de extremo a extremo en
+# CPU, usando datos sinteticos diminutos. No descarga datasets ni entrena de
+# verdad: comprueba reproducibilidad e integridad del codigo en cada push.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # Ruedas de CPU para que el CI sea rapido y ligero.
+          pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install numpy==1.26.4 scipy==1.17.1 pillow==12.2.0 \
+            opencv-python-headless==4.11.0.86 scikit-image==0.26.0 \
+            scikit-learn==1.9.0 albumentations==2.0.8 matplotlib==3.10.9 \
+            seaborn==0.13.2 pandas==3.0.3 pyyaml==6.0.3 tqdm==4.68.1 pytest==9.0.3
+
+      - name: Run unit tests
+        run: python -m pytest -q
+
+      - name: Q2 smoke (U-Net)
+        run: python -m q2_retina.src.train --config q2_retina/configs/smoke.yaml
+
+      - name: Q1 smoke (CNN)
+        run: python -m q1_tire.src.train --config q1_tire/configs/smoke.yaml
+
+      - name: Q3 smoke (compliance checker)
+        run: python -m q3_ppe.src.smoke

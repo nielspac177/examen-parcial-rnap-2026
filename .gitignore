@@ -1,0 +1,46 @@
+# --- Datos (no versionar; se descargan con los scripts de cada pregunta) ---
+*/data/raw/*
+!*/data/raw/.gitkeep
+*/data/processed/
+*.tar
+*.zip
+*.gz
+
+# --- Salidas de experimentos ---
+runs/
+*/runs/
+outputs/
+*/outputs/
+wandb/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# --- Entorno ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- LaTeX compilado ---
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+reports/**/*.pdf
+
+# --- Sistema ---
+.DS_Store
+Thumbs.db
+
+# --- Autoresearch: conservar registros, ignorar artefactos pesados ---
+autoresearch/*.pt

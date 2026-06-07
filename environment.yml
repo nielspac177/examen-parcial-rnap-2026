@@ -1,0 +1,26 @@
+# Alternativa con conda al requirements.txt.
+# Uso:  conda env create -f environment.yml  &&  conda activate rnap-2026
+name: rnap-2026
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - torch==2.4.1
+      - torchvision==0.19.1
+      - numpy==1.26.4
+      - scipy==1.17.1
+      - pillow==12.2.0
+      - opencv-python-headless==4.11.0.86
+      - scikit-image==0.26.0
+      - scikit-learn==1.9.0
+      - albumentations==2.0.8
+      - matplotlib==3.10.9
+      - seaborn==0.13.2
+      - pandas==3.0.3
+      - pyyaml==6.0.3
+      - tqdm==4.68.1
+      - pytest==9.0.3
+      # Para la Pregunta 3 (descomentar si vas a entrenar YOLO):
+      # - ultralytics==8.3.0

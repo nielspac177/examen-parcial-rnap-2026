@@ -1,0 +1,27 @@
+[project]
+name = "examen-parcial-rnap-2026"
+version = "1.0.0"
+description = "Soluciones reproducibles al Examen Parcial de Redes Neuronales y Aprendizaje Profundo (UNI, Maestría en IA, 2026-I)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Niels Pacheco", email = "nielspacheco1997@gmail.com" }]
+keywords = ["deep-learning", "cnn", "u-net", "yolo", "grad-cam", "pytorch"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+# Paquetes compartidos. Cada pregunta vive en su carpeta q*_/src y se ejecuta
+# con `python -m` desde la raíz del repo (ver Makefile).
+packages = ["common"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["q1_tire/tests", "q2_retina/tests", "q3_ppe/tests"]
+filterwarnings = ["ignore::UserWarning", "ignore::DeprecationWarning"]
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]

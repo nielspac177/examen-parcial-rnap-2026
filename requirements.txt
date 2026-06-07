@@ -1,0 +1,27 @@
+# Entorno reproducible — Examen Parcial RNAP 2026
+# Probado en Python 3.11 (Apple Silicon / MPS) y CPU.
+# Instalación: pip install -r requirements.txt
+#
+# Nota: torch/torchvision se publican como ruedas (wheels) por plataforma.
+# Estas versiones tienen soporte MPS (macOS) y CUDA (Linux). Si tu plataforma
+# necesita un índice específico de CUDA, ver README -> "Instalación".
+
+torch==2.4.1
+torchvision==0.19.1
+numpy==1.26.4
+scipy==1.17.1
+pillow==12.2.0
+opencv-python-headless==4.11.0.86
+scikit-image==0.26.0
+scikit-learn==1.9.0
+albumentations==2.0.8
+matplotlib==3.10.9
+seaborn==0.13.2
+pandas==3.0.3
+pyyaml==6.0.3
+tqdm==4.68.1
+pytest==9.0.3
+
+# --- Solo para la Pregunta 3 (detección con YOLO). Pesado; instalar aparte: ---
+#   pip install ultralytics==8.3.0
+# Está comentado para que los entornos de Q1/Q2 y el CI sean ligeros.
