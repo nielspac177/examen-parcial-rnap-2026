@@ -53,7 +53,8 @@ def train(cfg: dict) -> dict:
     print(f"[Q2] muestras: {len(samples)} (train={len(train_s)}, val={len(val_s)})")
 
     train_ds = RetinaPatchDataset(
-        train_s, patch=cfg.get("patch", 96), patches_per_epoch=cfg.get("patches_per_epoch", 800)
+        train_s, patch=cfg.get("patch", 96), patches_per_epoch=cfg.get("patches_per_epoch", 800),
+        seed=cfg.get("seed", 42),
     )
     val_ds = RetinaFullDataset(val_s, pad_to=2 ** cfg.get("depth", 4))
     g = torch.Generator().manual_seed(cfg.get("seed", 42))

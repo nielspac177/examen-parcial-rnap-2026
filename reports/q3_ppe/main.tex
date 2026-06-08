@@ -1,0 +1,297 @@
+\documentclass{article}
+\usepackage[preprint]{neurips_2024}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+
+\title{Detección de cumplimiento de normas de seguridad en obras de construcción:\\
+YOLO con un verificador de cumplimiento de EPP basado en reglas}
+
+\author{%
+  Niels Pacheco\\
+  Maestría en Inteligencia Artificial, Universidad Nacional de Ingeniería\\
+  \texttt{nielspacheco1997@gmail.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+La verificación del uso de Equipo de Protección Personal (EPP) en obras de
+construcción es crítica para la seguridad pero difícil de escalar manualmente.
+Proponemos un sistema en dos etapas: un detector de objetos YOLOv8 que localiza
+trabajadores y elementos de EPP (casco, chaleco), y un \emph{verificador de
+cumplimiento basado en reglas} —implementado desde cero— que asocia el EPP a cada
+trabajador por geometría y produce una tasa de cumplimiento por fotograma,
+marcando a los no conformes. Abordamos los tres desafíos del dominio (oclusión
+severa, objetos pequeños y desbalance de clases) con un análisis de robustez ante
+oclusión que particiona la prueba por nivel estimado. Discutimos además las
+implicaciones éticas del despliegue, con foco en el balance entre falsos
+negativos y falsos positivos, la privacidad y los sesgos de los datos. El sistema
+es reproducible y la lógica de cumplimiento está cubierta por pruebas unitarias.
+\end{abstract}
+
+\section{Introducción y motivación}
+En obras activas, el incumplimiento del uso de EPP (cascos, chalecos, arneses) es
+una causa frecuente de lesiones graves. La supervisión humana continua es costosa
+y propensa a la fatiga. Un sistema automático de visión puede monitorear el
+cumplimiento en tiempo real y generar alertas. La tarea va más allá de la
+detección estándar: los trabajadores aparecen parcialmente ocluidos tras
+maquinaria, a baja resolución cuando están lejos, y los casos de incumplimiento
+son escasos (desbalance). Nuestra contribución principal no es el detector en sí
+—usamos YOLOv8 como recomienda el enunciado— sino el \emph{verificador de
+cumplimiento por reglas}, el análisis de oclusión y la discusión ética, todos
+desarrollados desde cero.
+
+\section{Trabajos relacionados}
+La familia YOLO \cite{redmon2016yolo} estableció la detección de objetos en una
+sola pasada; YOLOv8 \cite{jocher2023yolov8} y YOLOv9 \cite{wang2024yolov9} son sus
+iteraciones modernas, \emph{anchor-free} y de alto rendimiento, entrenadas sobre
+benchmarks como COCO \cite{lin2014coco}. La \emph{focal loss} \cite{lin2017focal}
+motiva el manejo del desbalance entre primer plano y fondo en detección. En
+seguridad de obra, Nath et~al.\ \cite{nath2020ppe} y Wu et~al.\ \cite{wu2019helmet}
+demostraron la detección de EPP/cascos con aprendizaje profundo y publicaron
+\emph{benchmarks}. Sobre las implicaciones, Mittelstadt \cite{mittal2020survey}
+analiza la ética de la IA en vigilancia, marco que adoptamos para discutir el
+despliegue.
+
+\section{Metodología}
+\subsection{Detector}
+Ajustamos YOLOv8 (backbone preentrenado) sobre datos en formato YOLO. Documentamos
+todas las decisiones de entrenamiento: resolución de entrada ($640$), aumento
+mosaico (activado, desactivado en las últimas épocas mediante
+\texttt{close\_mosaic}), tasa de aprendizaje inicial, \emph{patience} y semilla.
+YOLOv8 es \emph{anchor-free}, por lo que no requiere configuración manual de
+anclas.
+
+\subsection{Verificador de cumplimiento basado en reglas}
+Es el componente central, implementado desde cero. Recibe las detecciones de un
+fotograma y, para cada ``persona'', evalúa la presencia de EPP por superposición
+geométrica: un casco debe solaparse con la región superior (cabeza) y un chaleco
+con la región del torso. Si el dataset incluye clases explícitas de violación
+(p.\ ej.\ ``head'' = cabeza sin casco), se usan como evidencia directa. La salida
+por fotograma es la tasa de cumplimiento $r = n_{\text{conformes}}/n_{\text{trab.}}$
+y la lista de cajas no conformes. El modo \texttt{strict} prioriza reducir falsos
+negativos: ante ausencia de evidencia de EPP, marca como no conforme; en modo no
+estricto se da el beneficio de la duda. El Algoritmo~\ref{alg:comp} resume la
+lógica y la Figura~\ref{fig:demo} muestra una demostración.
+
+\begin{figure}[t]
+\centering
+\fbox{\begin{minipage}{0.92\linewidth}
+\textbf{Algoritmo 1: Verificador de cumplimiento de EPP por fotograma}\\[2pt]
+\textbf{Entrada:} detecciones $D$, umbral de confianza $c$, EPP requerido $R$, modo \texttt{strict}.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Filtrar $D \leftarrow \{d \in D : \mathrm{conf}(d) \ge c\}$.
+  \item Separar $D$ en personas, cascos, chalecos y violaciones explícitas.
+  \item Para cada persona $p$: \texttt{casco} $=$ ($\exists$ casco que solapa la
+  región de cabeza de $p$); \texttt{chaleco} $=$ ($\exists$ chaleco que solapa el torso).
+  \item Para cada EPP en $R$: cumple si hay evidencia positiva y ninguna evidencia
+  explícita negativa; sin evidencia, cumple solo si \textbf{no} \texttt{strict}.
+  \item Marcar $p$ como no conforme si falta algún EPP de $R$.
+  \item Añadir como trabajadores descubiertos las cabezas sin casco no asociadas a una persona.
+\end{enumerate}
+\textbf{Salida:} tasa $r = |\{w : \text{conforme}\}| / |W|$ y la lista de cajas marcadas.
+\end{minipage}}
+\caption{Lógica del verificador de cumplimiento (componente propio).}
+\label{alg:comp}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.7\linewidth]{figures/compliance_demo.png}
+  \caption{Demostración del verificador: tres trabajadores, dos conformes (verde) y
+  uno sin casco (rojo), con la tasa de cumplimiento del fotograma. Generado por el
+  componente propio sobre una escena de prueba.}
+  \label{fig:demo}
+\end{figure}
+
+\subsection{Análisis de robustez ante oclusión}
+Como las anotaciones de oclusión rara vez existen, estimamos el nivel de oclusión
+de cada imagen por el \emph{IoU máximo} entre pares de cajas de objetos y
+particionamos la prueba en bajo ($<0.10$), medio ($[0.10,0.35)$) y alto
+($\ge 0.35$). La intuición es que un mayor solapamiento entre cajas indica que los
+objetos se tapan mutuamente. Reportamos la métrica por grupo y la caída respecto
+al grupo de menor oclusión. Este proxy es barato y no requiere etiquetado manual;
+su limitación es que confunde oclusión real con simple proximidad de objetos no
+superpuestos en profundidad, por lo que lo interpretamos como una cota superior
+del nivel de oclusión.
+
+\paragraph{Reglas vs.\ clasificación aprendida.} Optamos por un verificador
+\emph{basado en reglas} en lugar de entrenar un clasificador de cumplimiento por
+varias razones: (i)~es interpretable y auditable —cada decisión se justifica por
+una superposición geométrica concreta—, lo que es deseable en un sistema de
+seguridad; (ii)~no requiere etiquetas de ``cumplimiento'' a nivel de trabajador,
+que son escasas y costosas; (iii)~su comportamiento (p.\ ej.\ el sesgo hacia
+reducir falsos negativos) es ajustable explícitamente. La desventaja es que
+depende de la calidad del detector y de supuestos de pose (vistas aproximadamente
+frontales), lo que discutimos en las limitaciones.
+
+\begin{table}[t]
+  \centering
+  \caption{Decisiones de entrenamiento del detector (\texttt{q3\_ppe/configs/default.yaml}).}
+  \label{tab:cfg}
+  \begin{tabular}{ll}
+    \toprule
+    Parámetro & Valor \\
+    \midrule
+    Modelo base & YOLOv8n (preentrenado COCO) \\
+    Resolución (\texttt{imgsz}) & $640$ \\
+    Tamaño de lote & 16 \\
+    Épocas & 50 (\emph{early stopping}, \emph{patience} 20) \\
+    Aumento mosaico & activado; \texttt{close\_mosaic}$=10$ \\
+    Tasa de aprendizaje inicial & $0.01$ \\
+    Anclas & \emph{anchor-free} (no requiere ajuste) \\
+    Semilla & 42 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Manejo de los desafíos del dominio.} La \emph{oclusión} se aborda con
+el aumento mosaico (compone escenas con objetos parciales) y se mide con el
+análisis por grupos; los \emph{objetos pequeños} (trabajadores lejanos) se
+benefician de la resolución $640$ y de la cabeza multiescala de YOLOv8; el
+\emph{desbalance} (pocos no conformes) se discute en la sección de ética y motiva
+el modo \texttt{strict} del verificador.
+
+\section{Experimentos}
+El protocolo cubre los entregables: (1)~YOLO ajustado con configuración
+documentada; (2)~mAP@0.5 y mAP@0.5:0.95 con desglose por clase
+(\texttt{q3\_ppe.src.eval}); (3)~robustez ante oclusión por grupos
+(\texttt{q3\_ppe.src.occlusion}); (4)~demostración del verificador sobre
+imágenes/video no vistos (\texttt{q3\_ppe.src.demo\_video}); (5)~discusión ética.
+
+\paragraph{Validación de reproducibilidad.} El verificador y el análisis de
+oclusión se ejercitan con \emph{smoke tests} sobre detecciones sintéticas
+(\texttt{q3\_ppe.src.smoke}) y pruebas unitarias (\texttt{pytest}); el pipeline
+real de entrenamiento de YOLO se validó de extremo a extremo sobre un mini-dataset
+sintético en formato YOLO.
+
+\section{Resultados}
+La Tabla~\ref{tab:map} reportará el mAP por clase y la Tabla~\ref{tab:occ} la
+caída por oclusión, ambas generadas por el código sobre los datasets de Roboflow.
+La demostración anotada (verde = conforme, rojo = no conforme, con la tasa de
+cumplimiento por fotograma) se guarda en \texttt{q3\_ppe/runs/demo/}.
+
+\begin{table}[t]
+  \centering
+  \caption{mAP por clase en el conjunto de prueba (\texttt{q3\_ppe.src.eval}).}
+  \label{tab:map}
+  \begin{tabular}{lcc}
+    \toprule
+    Clase & mAP@0.5 & mAP@0.5:0.95 \\
+    \midrule
+    persona & --- & --- \\
+    casco   & --- & --- \\
+    chaleco & --- & --- \\
+    \midrule
+    \textbf{global} & --- & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.5\linewidth]{figures/occlusion_partition.png}
+  \caption{Partición automática del conjunto por nivel de oclusión estimado
+  (\texttt{q3\_ppe.src.occlusion}). Sobre el conjunto real permite reportar la
+  caída de rendimiento entre grupos.}
+  \label{fig:occ}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Robustez ante oclusión: rendimiento por nivel y caída relativa.}
+  \label{tab:occ}
+  \begin{tabular}{lcc}
+    \toprule
+    Nivel de oclusión & métrica & caída vs.\ ``bajo'' \\
+    \midrule
+    bajo  & --- & 0.00 \\
+    medio & --- & --- \\
+    alto  & --- & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Nota de ejecución.} Las celdas ``---'' se completan al correr el
+pipeline con los datasets de EPP (Roboflow/SHWD), no incluidos por cuenta y
+licencia. El código, el verificador, el análisis de oclusión y la demo están
+implementados y probados; la descarga se documenta en \texttt{q3\_ppe/README.md}.
+
+\section{Implicaciones éticas}
+\textbf{Falsos negativos vs.\ falsos positivos.} Un falso negativo (no detectar
+una violación) tiene costo de seguridad: da falsa tranquilidad y puede contribuir
+a una lesión; es el error más caro en un sistema de seguridad. Un falso positivo
+(marcar a quien sí cumple) genera fricción e injusticia laboral, sobre todo si se
+liga a sanciones. Nuestro verificador prioriza reducir falsos negativos
+(\texttt{strict}), apropiado para \emph{alertas} pero no para sanción automática:
+el umbral debe calibrarse con supervisión humana.
+
+\textbf{Privacidad.} La videovigilancia de personas identificables es información
+sensible. Recomendamos minimización (procesamiento en el borde, sin almacenar
+video crudo), anonimización (difuminar rostros: solo importa la presencia de EPP,
+no la identidad), retención mínima y acceso auditado, además de consentimiento
+informado. Existe riesgo de \emph{function creep} (reutilizar el sistema para
+medir productividad), que debe limitarse por política y diseño.
+
+\textbf{Sesgos.} Los datasets sobre-representan ciertos entornos, iluminaciones,
+fenotipos y colores de EPP; el modelo puede fallar sistemáticamente con grupos
+poco representados, trasladando ese sesgo a decisiones de seguridad. El desbalance
+hace que el detector vea pocas violaciones reales. Mitigaciones: auditar el
+rendimiento por subgrupos, aumentar datos de los casos minoritarios y reportar la
+incertidumbre. Recomendación: desplegar como asistente con humano en el bucle,
+con métricas de error publicadas y revisión periódica de sesgos.
+
+\section{Detalles de implementación y reproducibilidad}
+El verificador de cumplimiento (\texttt{q3\_ppe/src/compliance.py}) opera así para
+cada fotograma: (1)~filtra detecciones por umbral de confianza; (2)~para cada
+persona, define la región de cabeza (40\% superior de la caja) y de torso
+(25--75\% de la altura); (3)~asocia un casco si su solapamiento con la cabeza
+supera un umbral, y un chaleco análogamente con el torso; (4)~incorpora clases
+explícitas de violación si existen; (5)~marca como no conforme a quien carezca de
+algún EPP requerido y calcula la tasa del fotograma. La función \texttt{aggregate}
+resume una secuencia (clip de video). Toda esta lógica está cubierta por pruebas
+unitarias (\texttt{q3\_ppe/tests/test\_smoke.py}) que verifican casos conformes,
+faltantes de casco/chaleco, violaciones explícitas y la agregación. La
+reproducibilidad sigue el mismo esquema que el resto del repositorio: semillas
+fijas, entornos anclados, configuración YAML y \emph{smoke tests} en CI. El
+detector usa Ultralytics (recomendado por el enunciado); los componentes propios
+—verificador, análisis de oclusión y desglose de evaluación— se implementaron
+desde cero.
+
+\section{Conclusiones y limitaciones}
+Presentamos un sistema reproducible de verificación de EPP que combina un detector
+YOLOv8 con un verificador de reglas propio y un análisis de oclusión. Las
+limitaciones incluyen: la estimación de oclusión por solapamiento es una
+aproximación; las reglas geométricas asumen vistas aproximadamente frontales; y el
+rendimiento depende fuertemente de la calidad y diversidad de los datos de
+entrenamiento. El despliegue responsable exige supervisión humana y auditoría de
+sesgos continua.
+
+\paragraph{Trabajo futuro.} (i)~Seguimiento temporal (tracking) de cada
+trabajador entre fotogramas para estabilizar la decisión y reducir el parpadeo de
+falsos positivos/negativos; (ii)~asociación EPP--trabajador aprendida en lugar de
+puramente geométrica, para tolerar poses no frontales; (iii)~estimación de
+distancia/escala para tratar explícitamente los objetos pequeños lejanos;
+(iv)~calibración de la confianza para fijar el umbral de operación según el costo
+relativo de falsos negativos y positivos acordado con los responsables de
+seguridad; (v)~validación de campo con datos de la obra objetivo y medición del
+rendimiento por subgrupos para auditar sesgos antes de cualquier uso real.
+
+\paragraph{Conclusión.} El verificador basado en reglas ofrece una base
+interpretable y auditable para el monitoreo de EPP; combinado con un detector
+moderno y desplegado con humano en el bucle, puede aumentar —no reemplazar— la
+supervisión de seguridad, siempre que se gestionen activamente la privacidad y los
+sesgos.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

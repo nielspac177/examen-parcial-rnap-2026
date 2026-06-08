@@ -34,7 +34,7 @@ class Detection:
 
 @dataclass
 class ComplianceConfig:
-    person_classes: Sequence[str] = ("person", "worker", "head")
+    person_classes: Sequence[str] = ("person", "worker")
     helmet_classes: Sequence[str] = ("helmet", "hardhat", "hat", "casco")
     vest_classes: Sequence[str] = ("vest", "safety-vest", "chaleco")
     # Clases que evidencian violación directamente (p. ej. "head" = sin casco).
@@ -115,19 +115,33 @@ def check_frame(detections: List[Detection], cfg: Optional[ComplianceConfig] = N
     workers: List[WorkerStatus] = []
     flagged: List[Tuple[float, float, float, float]] = []
 
+    def _ppe_ok(has_positive: bool, explicit_negative: bool) -> bool:
+        """Decide si un EPP está presente según la evidencia y el modo strict.
+
+        - evidencia explícita de violación -> no cumple.
+        - detección positiva del EPP        -> cumple.
+        - sin evidencia: strict=True => no cumple (conservador, prioriza FN bajos);
+                         strict=False => beneficio de la duda (cumple).
+        """
+        if explicit_negative:
+            return False
+        if has_positive:
+            return True
+        return not cfg.strict
+
+    # Trabajadores a partir de las cajas de persona.
+    worker_boxes = [p.box for p in persons]
     for p in persons:
         head = _region(p.box, "head")
         torso = _region(p.box, "torso")
         has_helmet = any(_overlap_frac(h.box, head) >= cfg.iou_assoc for h in helmets)
         has_vest = any(_overlap_frac(v.box, torso) >= cfg.iou_assoc for v in vests)
-        # Evidencia explícita de violación cercana a la persona
         explicit_no_helmet = any(_iou(nh.box, p.box) >= cfg.iou_assoc for nh in no_helmets)
         explicit_no_vest = any(_iou(nv.box, p.box) >= cfg.iou_assoc for nv in no_vests)
 
+        helmet_ok = _ppe_ok(has_helmet, explicit_no_helmet)
+        vest_ok = _ppe_ok(has_vest, explicit_no_vest)
         reasons = []
-        helmet_ok = has_helmet and not explicit_no_helmet
-        vest_ok = has_vest and not explicit_no_vest
-        # Si el detector no aporta evidencia de EPP y strict=True => no conforme.
         if "helmet" in cfg.required_ppe and not helmet_ok:
             reasons.append("sin casco")
         if "vest" in cfg.required_ppe and not vest_ok:
@@ -136,6 +150,14 @@ def check_frame(detections: List[Detection], cfg: Optional[ComplianceConfig] = N
         if not compliant:
             flagged.append(p.box)
         workers.append(WorkerStatus(p.box, helmet_ok, vest_ok, compliant, reasons))
+
+    # Cabezas "sin casco" que NO se solapan con ninguna persona detectada se
+    # cuentan como trabajadores descubiertos (datasets sin clase 'person').
+    for nh in no_helmets:
+        if all(_iou(nh.box, wb) < cfg.iou_assoc for wb in worker_boxes):
+            reasons = ["sin casco"]
+            flagged.append(nh.box)
+            workers.append(WorkerStatus(nh.box, False, not cfg.strict, len(reasons) == 0, reasons))
 
     n = len(workers)
     n_ok = sum(w.compliant for w in workers)
@@ -147,10 +169,13 @@ def aggregate(frames: List[FrameResult]) -> Dict[str, float]:
     """Resumen sobre una secuencia de fotogramas (para un clip de video)."""
     total = sum(f.n_workers for f in frames)
     ok = sum(f.n_compliant for f in frames)
+    # El promedio por fotograma excluye los fotogramas sin trabajadores para no
+    # inflar la métrica con 1.0 "gratuitos".
+    nonempty = [f for f in frames if f.n_workers > 0]
     return {
         "frames": len(frames),
         "total_workers": total,
         "total_compliant": ok,
         "overall_compliance_rate": (ok / total) if total else 1.0,
-        "mean_frame_rate": (sum(f.compliance_rate for f in frames) / len(frames)) if frames else 1.0,
+        "mean_frame_rate": (sum(f.compliance_rate for f in nonempty) / len(nonempty)) if nonempty else 1.0,
     }

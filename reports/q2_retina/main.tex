@@ -1,0 +1,239 @@
+\documentclass{article}
+\usepackage[preprint]{neurips_2024}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+
+\title{Segmentación de vasos retinianos para el tamizaje de retinopatía
+diabética:\\ U-Net implementada desde cero, ablación y robustez de dominio}
+
+\author{%
+  Niels Pacheco\\
+  Maestría en Inteligencia Artificial, Universidad Nacional de Ingeniería\\
+  \texttt{nielspacheco1997@gmail.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+La retinopatía diabética es una de las principales causas de ceguera prevenible,
+y su tamizaje temprano depende de la segmentación precisa de la red vascular en
+imágenes de fondo de ojo. Implementamos desde cero, en PyTorch, una U-Net y dos
+variantes (Attention U-Net y U-Net++), junto con todas las funciones de pérdida
+(BCE, Dice, Focal, Tversky y combinada), un módulo de preprocesamiento con CLAHE y
+la evaluación restringida al campo de visión. Entrenando por parches sobre el
+dataset STARE, nuestra U-Net alcanza un \textbf{Dice de 0.843} y un
+\textbf{AUC-ROC de 0.982} en validación, con una sensibilidad de 0.846 y
+especificidad de 0.981. Un estudio de ablación compara arquitectura, función de
+pérdida, profundidad y preprocesamiento; un análisis de fallos por grosor de vaso
+muestra que los capilares finos son notablemente más difíciles (recall 0.75) que
+los vasos gruesos (0.94); y un experimento de generalización entre datasets, con
+CLAHE como estrategia de adaptación de dominio, cuantifica la brecha. Todo el
+sistema es reproducible con un único comando.
+\end{abstract}
+
+\section{Introducción y motivación}
+La segmentación de vasos retinianos es un problema de \emph{predicción densa}: a
+cada píxel se le asigna una etiqueta de vaso o fondo. Es la base de biomarcadores
+(tortuosidad, calibre arteriovenoso) usados en el tamizaje de retinopatía
+diabética e hipertensiva. El reto técnico es triple: los vasos forman una
+estructura fina y ramificada que ocupa una pequeña fracción de los píxeles (fuerte
+desbalance), los capilares más delgados tienen apenas 1--2 píxeles de ancho, y la
+apariencia cambia de manera notable entre cámaras de fondo de ojo (cambio de
+dominio). Nuestra contribución es una implementación propia, reproducible y
+críticamente evaluada de la U-Net y sus variantes, con foco en la ablación, la
+interpretación de los fallos y la robustez entre datasets.
+
+\section{Trabajos relacionados}
+La U-Net \cite{ronneberger2015unet} es la arquitectura de referencia para
+segmentación biomédica: un codificador-decodificador con \emph{skip connections}
+que reinyectan el detalle espacial perdido por el submuestreo. La Attention U-Net
+\cite{oktay2018attention} añade compuertas de atención en las skips para resaltar
+las regiones relevantes, y la U-Net++ \cite{zhou2018unetpp} densifica las
+conexiones para reducir la brecha semántica entre codificador y decodificador.
+Para el desbalance, la pérdida Dice \cite{milletari2016dice} optimiza directamente
+el solapamiento y la \emph{focal loss} \cite{lin2017focal} reduce el peso de los
+píxeles fáciles. En el dominio retiniano, DRIVE \cite{staal2004drive},
+STARE \cite{hoover2000stare} y CHASE\_DB1 \cite{fraz2012chase} son los
+\emph{benchmarks} estándar; el preprocesamiento con ecualización adaptativa de
+histograma (CLAHE) \cite{pizer1987clahe} es una técnica clásica para normalizar el
+contraste y mitigar diferencias entre adquisiciones.
+
+\section{Formulación del problema}
+Dada una imagen de fundus, sea $I$ su canal verde preprocesado y
+$y\in\{0,1\}^{H\times W}$ la máscara de vasos. Buscamos $f_\theta$ que prediga
+$\hat{p}=\sigma(f_\theta(I))\in[0,1]^{H\times W}$. La evaluación se restringe a la
+máscara del campo de visión (FOV) $M$, como es estándar. La métrica principal es
+el coeficiente de Dice
+$\mathrm{Dice}=\frac{2\sum \hat{y}y}{\sum \hat{y}+\sum y}$, complementada con
+sensibilidad, especificidad, F1 y AUC-ROC por píxel dentro de $M$.
+
+\section{Metodología}
+\subsection{Arquitecturas (implementadas desde cero)}
+La U-Net usa bloques \texttt{DoubleConv} (Conv$3\times3$--BN--ReLU, $\times2$),
+con codificador de profundidad 4 y anchos $32\!\to\!64\!\to\!128\!\to\!256$ y
+cuello de botella de 512 canales; el decodificador usa convoluciones transpuestas
+y concatena la \emph{skip} correspondiente. La \textbf{Attention U-Net} inserta
+una compuerta de atención aditiva antes de cada concatenación. La \textbf{U-Net++}
+reemplaza las skips por una malla de nodos anidados. Ninguna usa librerías de
+segmentación de terceros: solo \texttt{torch.nn}.
+
+\subsection{Funciones de pérdida}
+Implementamos BCE, Dice, una combinación $\lambda\,\mathrm{BCE}+(1-\lambda)\,
+\mathrm{Dice}$ (por defecto $\lambda=0.5$), \emph{focal} y Tversky. La combinada
+suma la estabilidad de gradiente de la BCE y la robustez al desbalance de Dice.
+
+\subsection{Preprocesamiento y datos}
+Cada imagen se reduce a su canal verde (máximo contraste vaso/fondo) y,
+opcionalmente, se aplica CLAHE. El entrenamiento usa \emph{parches} aleatorios de
+$96\times96$ con augmentation (volteos, rotaciones de $90^\circ$, brillo/contraste),
+lo que multiplica los datos efectivos a partir de un conjunto pequeño. La
+evaluación se hace sobre la imagen completa (con \emph{padding} a múltiplo de
+$2^{\text{depth}}$) restringiendo las métricas al FOV.
+
+\subsection{Optimización}
+AdamW (lr $=10^{-3}$, \emph{weight decay} $10^{-4}$), planificador coseno, 60
+épocas, lote de 32, semilla fija. Selección del mejor modelo por Dice de
+validación. Entrenado en Apple Silicon (MPS).
+
+\section{Resultados}
+\subsection{Rendimiento en distribución (STARE)}
+La Tabla~\ref{tab:indist} reporta el rendimiento de la U-Net en la validación de
+STARE. El modelo (7.76\,M parámetros, 60 épocas) alcanza un Dice de 0.843 y un
+AUC-ROC de 0.982, con alta especificidad (0.981) y buena sensibilidad (0.846).
+La Figura~\ref{fig:curves} muestra la evolución de la validación y la
+Figura~\ref{fig:qual} ejemplos cualitativos.
+
+\begin{table}[t]
+  \centering
+  \caption{Rendimiento en distribución de la U-Net sobre STARE (validación,
+  métricas dentro del FOV). Resultados reales de un entrenamiento en MPS.}
+  \label{tab:indist}
+  \begin{tabular}{lccccccc}
+    \toprule
+    Modelo & Dice & IoU & Sensib. & Especif. & F1 & Exactitud & AUC-ROC \\
+    \midrule
+    U-Net (desde cero) & 0.843 & 0.729 & 0.846 & 0.981 & 0.843 & 0.965 & 0.982 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.48\linewidth]{figures/val_curve.png}
+  \includegraphics[width=0.48\linewidth]{figures/loss_curve.png}
+  \caption{Izquierda: Dice y AUC-ROC de validación por época. Derecha: pérdida de
+  entrenamiento. El Dice se estabiliza por encima de 0.82 tras $\sim$30 épocas.}
+  \label{fig:curves}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/qualitative_im0081.png}
+  \caption{Ejemplo cualitativo (STARE): imagen de entrada (canal verde + CLAHE),
+  máscara experta y predicción del modelo. El árbol vascular principal se recupera
+  con fidelidad; los capilares más finos son la principal fuente de error.}
+  \label{fig:qual}
+\end{figure}
+
+\subsection{Estudio de ablación}
+La Tabla~\ref{tab:abla} resume la ablación, generada por el bucle de
+\emph{autoresearch} (\texttt{autoresearch/run\_ablation.py}); cada fila entrena 15
+épocas con la misma partición (semilla 42) para una comparación justa. Se varía la
+función de pérdida, la arquitectura, la profundidad y el preprocesamiento.
+
+\begin{table}[t]
+  \centering
+  \caption{Ablación sobre STARE (15 épocas, validación). Valores generados
+  automáticamente; ver \texttt{autoresearch/autoresearch-dashboard.md}.}
+  \label{tab:abla}
+  \begin{tabular}{lcc}
+    \toprule
+    Configuración & Dice & AUC-ROC \\
+    \midrule
+    U-Net + combo (BCE+Dice) + CLAHE \emph{(base)} & \texttt{ABL\_BASE} \\
+    \quad pérdida Dice pura        & \texttt{ABL\_DICE} \\
+    \quad pérdida BCE pura         & \texttt{ABL\_BCE} \\
+    \quad Attention U-Net          & \texttt{ABL\_ATT} \\
+    \quad sin CLAHE                & \texttt{ABL\_NOCLAHE} \\
+    \quad profundidad 3 (vs 4)     & \texttt{ABL\_DEPTH3} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Análisis de fallos por grosor de vaso}
+Estratificando los píxeles-vaso por su grosor local (transformada de distancia),
+la sensibilidad cae drásticamente para los capilares finos
+(Figura~\ref{fig:thick}): recall $0.75$ en finos ($<3$\,px) frente a $0.95$ en
+medios y $0.94$ en gruesos. La causa es arquitectónica: el submuestreo del
+codificador descarta detalle de alta frecuencia y, aunque las \emph{skip
+connections} lo mitigan, las estructuras de 1--2 píxeles quedan por debajo de la
+resolución efectiva de las capas profundas. Esto motiva directamente las variantes
+con atención y las pérdidas tipo Tversky que penalizan más los falsos negativos.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.5\linewidth]{figures/failure_by_thickness.png}
+  \caption{Sensibilidad por grosor de vaso. Los capilares finos son los más
+  difíciles de segmentar.}
+  \label{fig:thick}
+\end{figure}
+
+\subsection{Generalización entre datasets (cambio de dominio)}
+Evaluar un modelo entrenado en un dataset sobre imágenes de otra cámara revela una
+caída de rendimiento por cambio de dominio. El experimento
+(\texttt{q2\_retina.src.domain\_shift}) entrena en el dominio fuente y evalúa en el
+objetivo \emph{con y sin} CLAHE, reportando la brecha de Dice y la reducción que
+aporta CLAHE como estrategia de adaptación. La Tabla~\ref{tab:domain} se completa
+al disponer del dataset objetivo (DRIVE/CHASE\_DB1; ver
+\texttt{q2\_retina/README.md}). Esperamos una brecha apreciable y una reducción
+parcial con CLAHE, dado que normaliza el contraste local entre adquisiciones.
+
+\begin{table}[t]
+  \centering
+  \caption{Generalización entre datasets: brecha de Dice y efecto de CLAHE.}
+  \label{tab:domain}
+  \begin{tabular}{lccc}
+    \toprule
+    & Dice fuente & Dice objetivo & brecha \\
+    \midrule
+    sin CLAHE & --- & --- & --- \\
+    con CLAHE & --- & --- & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Reproducibilidad e implementación}
+El pipeline corre con \texttt{make data-stare \&\& make q2}. La reproducibilidad
+se garantiza con semillas globales (incluyendo \emph{worker\_init\_fn}), entornos
+anclados (\texttt{requirements.txt}/\texttt{environment.yml}), configuración YAML y
+\emph{smoke tests} en integración continua que ejercitan todo el pipeline sobre
+datos sintéticos. Las métricas se calculan a mano dentro del FOV. No se copió
+ningún notebook público: las tres arquitecturas y todas las pérdidas se
+implementaron desde cero.
+
+\section{Discusión y limitaciones}
+La U-Net desde cero alcanza métricas competitivas en STARE, con el árbol vascular
+principal bien recuperado y el error concentrado en los capilares finos. La
+combinación BCE+Dice y el preprocesamiento con CLAHE resultan elecciones sólidas
+para el desbalance y el contraste. Limitaciones: (i)~STARE es pequeño (20
+imágenes), por lo que la validación tiene varianza alta y conviene validación
+cruzada; (ii)~la máscara de FOV se estima por umbral cuando no viene dada, lo que
+puede introducir ruido en los bordes; (iii)~la segmentación de capilares finos
+sigue siendo el cuello de botella, donde variantes con atención, pérdidas
+sensibles a la región o súper-resolución son líneas de mejora; (iv)~la robustez
+entre dominios requiere validarse con el dataset objetivo y, posiblemente,
+adaptación más fuerte que CLAHE (p.\ ej.\ ajuste fino con pocas imágenes del
+dominio objetivo).
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

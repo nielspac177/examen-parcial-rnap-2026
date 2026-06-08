@@ -51,9 +51,13 @@ def _read_image(path: str) -> np.ndarray:
 
 
 def _read_mask(path: str) -> np.ndarray:
+    # OpenCV no lee GIF (DRIVE entrega 1st_manual/ y mask/ como .gif), así que
+    # usamos PIL, que soporta GIF, PPM, PNG y TIF de forma uniforme.
     m = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if m is None:
-        raise FileNotFoundError(path)
+        from PIL import Image
+
+        m = np.array(Image.open(path).convert("L"))
     return (m > 127).astype(np.uint8)
 
 
@@ -173,18 +177,21 @@ def _train_aug(patch: int) -> A.Compose:
 class RetinaPatchDataset(Dataset):
     """Parches aleatorios para entrenamiento."""
 
-    def __init__(self, samples: List[Sample], patch: int = 96, patches_per_epoch: int = 800):
+    def __init__(self, samples: List[Sample], patch: int = 96, patches_per_epoch: int = 800,
+                 seed: int = 42):
         self.samples = samples
         self.patch = patch
         self.length = patches_per_epoch
         self.aug = _train_aug(patch)
-        self._rng = np.random.default_rng(123)
+        self.seed = seed
 
     def __len__(self) -> int:
         return self.length
 
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
-        s = self.samples[self._rng.integers(len(self.samples))]
+        # Usa el RNG global de numpy, que `seed_worker` re-siembra por worker a
+        # partir de la semilla de torch -> reproducible y distinto en cada worker.
+        s = self.samples[np.random.randint(len(self.samples))]
         # Pad si la imagen es menor que el parche (caso sintético pequeño).
         img, mask = s.image, s.mask
         if img.shape[0] < self.patch or img.shape[1] < self.patch:

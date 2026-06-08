@@ -54,7 +54,7 @@ def main():
 
     # 1) Dominio fuente (validación)
     src_samples = build_samples(cfg)
-    _, src_val = split_samples(src_samples, cfg.get("val_frac", 0.25), cfg.get("seed", 42))
+    _, src_val = split_samples(src_samples, cfg.get("val_frac", 0.2), cfg.get("seed", 42))
     src_metrics = evaluate_samples(model, RetinaFullDataset(src_val, pad_to=2**depth), device)
 
     # 2) Dominio objetivo, sin y con CLAHE (mitigación)

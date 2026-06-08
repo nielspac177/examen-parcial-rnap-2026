@@ -57,7 +57,7 @@ def main():
     ckpt_path = args.ckpt or str(out_dir / "best.pt")
 
     samples = build_samples(cfg)
-    _, val_s = split_samples(samples, cfg.get("val_frac", 0.25), cfg.get("seed", 42))
+    _, val_s = split_samples(samples, cfg.get("val_frac", 0.2), cfg.get("seed", 42))
     val_ds = RetinaFullDataset(val_s, pad_to=2 ** cfg.get("depth", 4))
 
     model = load_model(cfg, ckpt_path, device)

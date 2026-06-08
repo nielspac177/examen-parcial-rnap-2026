@@ -1,0 +1,315 @@
+\documentclass{article}
+\usepackage[preprint]{neurips_2024}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\title{Clasificación de llantas dañadas mediante reconocimiento de textura:\\
+CNN desde cero frente a transfer learning, con interpretabilidad Grad-CAM}
+
+\author{%
+  Niels Pacheco\\
+  Maestría en Inteligencia Artificial, Universidad Nacional de Ingeniería\\
+  \texttt{nielspacheco1997@gmail.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+La inspección manual de llantas es costosa, subjetiva y difícil de escalar. Este
+trabajo aborda la clasificación binaria de llantas (en buen estado vs. dañadas) a
+partir de la textura superficial, comparando dos enfoques: una red convolucional
+diseñada desde cero y un modelo de \emph{transfer learning} con backbone
+preentrenado en ImageNet (ResNet-50 / EfficientNet-B0). Implementamos desde cero
+la CNN, la cabeza de clasificación y un módulo de interpretabilidad Grad-CAM con
+\emph{hooks}, y estudiamos el efecto del desbalance de clases junto con tres
+estrategias de mitigación (sobremuestreo, ponderación de la pérdida y
+\emph{focal loss}). Reportamos exactitud, precisión, recall, F1 y AUC-ROC con
+matriz de confusión, una ablación sobre la función de pérdida y el régimen de
+ajuste fino, mapas Grad-CAM para ambas clases y un análisis cualitativo de
+fallos. Todo el sistema es reproducible con un único comando.
+\end{abstract}
+
+\section{Introducción y motivación}
+El desgaste y el daño en las llantas son una causa directa de accidentes viales.
+En entornos industriales (flotas, plantas de reencauche, talleres) la inspección
+visual humana no escala y depende del criterio del operario. Un clasificador
+automático basado en visión por computadora puede actuar como filtro de primer
+nivel, priorizando las unidades sospechosas para revisión experta. El problema es
+esencialmente de \emph{reconocimiento de textura}: el daño se manifiesta como
+grietas, desprendimientos y patrones irregulares en la superficie del caucho. La
+contribución de este trabajo es un estudio comparativo riguroso y reproducible
+entre una CNN entrenada desde cero y modelos de transfer learning, con énfasis en
+la interpretabilidad y en el efecto del desbalance de clases.
+
+\section{Formulación del problema}
+Sea $x \in \mathbb{R}^{3\times H\times W}$ una imagen de la textura de una llanta
+y $y \in \{0,1\}$ su etiqueta ($1=$ dañada). Buscamos un clasificador
+$f_\theta: x \mapsto \hat{p}\in[0,1]$ que estime $P(y=1\mid x)$. Entrenamos
+minimizando la entropía cruzada binaria
+$\mathcal{L}(\theta) = -\frac{1}{N}\sum_i \big[ y_i \log \sigma(z_i) + (1-y_i)\log(1-\sigma(z_i)) \big]$,
+donde $z_i = f_\theta(x_i)$ es el logit y $\sigma$ la sigmoide. Bajo desbalance
+($N_{\text{pos}} \ll N_{\text{neg}}$), el mínimo de $\mathcal{L}$ tiende a favorecer
+la clase mayoritaria; abordamos esto reponderando la pérdida o el muestreo. La
+decisión final usa un umbral $\tau$ (por defecto $0.5$) que puede ajustarse para
+priorizar el recall de la clase crítica.
+
+\section{Trabajos relacionados}
+\textbf{Arquitecturas.} Las CNN profundas con conexiones residuales
+\cite{he2016resnet} resolvieron el problema de degradación al entrenar redes muy
+profundas, y el escalado compuesto de EfficientNet \cite{tan2019efficientnet}
+balancea profundidad, ancho y resolución para maximizar la eficiencia. La
+arquitectura VGG \cite{simonyan2015vgg} inspira nuestra CNN desde cero por su
+diseño homogéneo de bloques $3\times3$. \textbf{Transfer learning.} Preentrenar en
+ImageNet \cite{deng2009imagenet} y ajustar finamente es especialmente efectivo
+cuando el dominio objetivo tiene pocos datos, pues las primeras capas aprenden
+detectores de bordes y texturas reutilizables —justamente lo relevante para el
+daño en el caucho. \textbf{Interpretabilidad.} Grad-CAM \cite{selvaraju2017gradcam}
+produce mapas de calor de clase a partir de los gradientes respecto a las
+activaciones convolucionales, permitiendo verificar que el modelo atiende a las
+grietas y no a artefactos del fondo. \textbf{Desbalance.} Buda et~al.\
+\cite{buda2018imbalance} caracterizan sistemáticamente el efecto del desbalance en
+CNN y muestran que el sobremuestreo suele ser competitivo; la \emph{focal loss}
+\cite{lin2017focal} reduce el peso de los ejemplos fáciles para enfocar el
+aprendizaje en los difíciles. \textbf{Augmentación.} El survey de Shorten y
+Khoshgoftaar \cite{shorten2019augmentation} sistematiza las transformaciones que
+regularizan modelos con conjuntos pequeños, marco que seguimos para nuestras
+augmentations orientadas a textura.
+
+\section{Metodología}
+\subsection{Datos}
+Empleamos el dataset público \emph{Tire Texture Image Recognition} (Kaggle), con
+imágenes organizadas por clase (buen estado / dañada). Las imágenes se redimensionan
+a $224\times224$, se normalizan con las estadísticas de ImageNet y se aumentan en
+entrenamiento con volteos, rotaciones de $90^\circ$, perturbaciones de
+brillo/contraste y transformaciones afines suaves, orientadas a preservar la
+textura. El particionado es \emph{estratificado} y reproducible (semilla fija),
+con conjuntos de entrenamiento, validación y prueba.
+
+\subsection{Arquitecturas}
+\textbf{CNN desde cero.} Red tipo VGG reducida: cuatro bloques
+\texttt{(Conv$3\times3$--BN--ReLU)$\times2$ + MaxPool} con anchos
+$32\!\to\!64\!\to\!128\!\to\!256$, seguidos de \emph{global average pooling} y una
+cabeza lineal con \emph{dropout} que produce un único logit. \\
+\textbf{Transfer learning.} ResNet-50 o EfficientNet-B0 preentrenados en ImageNet
+como extractor de características, con la cabeza original reemplazada por una capa
+lineal de un logit. Se contemplan dos regímenes: backbone congelado (solo se
+entrena la cabeza) y ajuste fino completo.
+
+\subsection{Función de pérdida y mitigación del desbalance}
+Usamos \texttt{BCEWithLogitsLoss}. Para el desbalance comparamos cuatro
+estrategias: (i) ninguna, (ii) sobremuestreo de la clase minoritaria con un
+\emph{sampler} ponderado, (iii) ponderación positiva \texttt{pos\_weight} $=
+N_{\text{neg}}/N_{\text{pos}}$ en la BCE, y (iv) \emph{focal loss}
+\cite{lin2017focal} con $\alpha=0.25,\ \gamma=2$.
+
+\subsection{Interpretabilidad}
+Implementamos Grad-CAM \cite{selvaraju2017gradcam} desde cero con \emph{forward} y
+\emph{backward hooks} sobre la última capa convolucional. Los pesos de importancia
+son el promedio espacial del gradiente de la clase respecto a las activaciones, y
+el mapa es $\mathrm{ReLU}\!\left(\sum_k \alpha_k A_k\right)$, reescalado al tamaño
+de la entrada.
+
+\subsection{Optimización}
+AdamW (lr $=10^{-3}$, \emph{weight decay} $10^{-4}$) con planificador coseno; los
+mejores pesos se seleccionan por F1 de validación. El dispositivo se detecta
+automáticamente (CUDA/MPS/CPU); los experimentos se ejecutaron en Apple Silicon
+(MPS). La Tabla~\ref{tab:hparams} resume la configuración por defecto y la
+Tabla~\ref{tab:arch} detalla la CNN desde cero.
+
+\begin{table}[t]
+  \centering
+  \caption{Configuración de entrenamiento por defecto (archivo
+  \texttt{q1\_tire/configs/default.yaml}). Todo es reproducible vía YAML y semilla.}
+  \label{tab:hparams}
+  \begin{tabular}{ll}
+    \toprule
+    Hiperparámetro & Valor \\
+    \midrule
+    Resolución de entrada & $224\times224$ \\
+    Normalización & estadísticas ImageNet \\
+    Optimizador & AdamW ($\beta_1{=}0.9,\beta_2{=}0.999$) \\
+    Tasa de aprendizaje & $10^{-3}$ (coseno $\to 10^{-6}$) \\
+    \emph{Weight decay} & $10^{-4}$ \\
+    Tamaño de lote & 32 \\
+    Épocas & 25 \\
+    \emph{Dropout} (cabeza) & 0.4 \\
+    Augmentación & flips, rot.\ $90^\circ$, brillo/contraste, afín \\
+    Selección de modelo & mejor F1 de validación \\
+    Semilla & 42 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{Arquitectura de la CNN desde cero. ``DoubleConv'' $=$
+  (Conv$3\times3$--BN--ReLU)$\times2$. GAP $=$ \emph{global average pooling}.}
+  \label{tab:arch}
+  \begin{tabular}{lll}
+    \toprule
+    Etapa & Operación & Salida (C$\times$H$\times$W) \\
+    \midrule
+    Entrada   & ---                       & $3\times224\times224$ \\
+    Bloque 1  & DoubleConv(32)+MaxPool    & $32\times112\times112$ \\
+    Bloque 2  & DoubleConv(64)+MaxPool    & $64\times56\times56$ \\
+    Bloque 3  & DoubleConv(128)+MaxPool   & $128\times28\times28$ \\
+    Bloque 4  & DoubleConv(256)+MaxPool   & $256\times14\times14$ \\
+    Cabeza    & GAP + Dropout + Linear    & $1$ (logit) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Protocolo de evaluación}
+Reportamos métricas pensadas para clasificación potencialmente desbalanceada.
+Sea la clase positiva ``dañada''. Definimos exactitud $=(TP+TN)/N$, precisión
+$=TP/(TP+FP)$, recall (sensibilidad) $=TP/(TP+FN)$ y $F1=2\cdot\text{prec}\cdot
+\text{rec}/(\text{prec}+\text{rec})$. El AUC-ROC se calcula sobre las
+probabilidades, por lo que es insensible al umbral y resume la separabilidad de
+las clases. La matriz de confusión se reporta y comenta para distinguir el tipo de
+error dominante. Para la selección de modelo usamos el F1 de validación (no la
+exactitud), porque bajo desbalance la exactitud es engañosa: un clasificador
+trivial que prediga siempre ``buen estado'' obtiene exactitud alta y recall nulo
+en la clase crítica. La partición es estratificada y se fija con semilla para que
+la comparación entre arquitecturas y entre estrategias de desbalance sea pareada.
+
+\section{Experimentos}
+El protocolo experimental cubre los seis entregables del enunciado:
+(1)~entrenamiento de las dos arquitecturas; (2)~evaluación comparativa con
+exactitud, precisión, recall, F1, AUC-ROC y matriz de confusión; (3)~ablación
+sobre función de pérdida (BCE vs.\ \emph{focal}) y régimen de ajuste fino
+(congelado vs.\ completo); (4)~mapas Grad-CAM sobre ambas clases; (5)~estudio del
+desbalance con las cuatro estrategias; (6)~análisis de al menos cinco fallos. Cada
+experimento se lanza con un único comando documentado en el repositorio
+(\texttt{python -m q1\_tire.src.<train|eval|gradcam|imbalance|failures>}).
+
+\paragraph{Validación de reproducibilidad.} El pipeline completo se verifica de
+extremo a extremo mediante \emph{smoke tests} sobre datos sintéticos (texturas
+generadas) que se ejecutan en CPU y en integración continua, garantizando que
+datos$\to$modelo$\to$pérdida$\to$métricas$\to$figuras funciona sin intervención.
+
+\section{Resultados}
+La Tabla~\ref{tab:main} resume la comparación principal y la Tabla~\ref{tab:imb}
+el estudio de desbalance; ambas se generan automáticamente con
+\texttt{make q1} y \texttt{q1\_tire.src.imbalance} sobre el dataset de Kaggle.
+La matriz de confusión y los mapas Grad-CAM se guardan en
+\texttt{reports/q1\_tires/figures/}.
+
+\begin{table}[t]
+  \centering
+  \caption{Comparación CNN desde cero vs.\ transfer learning (conjunto de prueba).
+  Valores generados por \texttt{q1\_tire.src.eval}.}
+  \label{tab:main}
+  \begin{tabular}{lccccc}
+    \toprule
+    Modelo & Exactitud & Precisión & Recall & F1 & AUC-ROC \\
+    \midrule
+    CNN desde cero       & --- & --- & --- & --- & --- \\
+    ResNet-50 (fine-tune) & --- & --- & --- & --- & --- \\
+    EfficientNet-B0       & --- & --- & --- & --- & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{Efecto del desbalance y de las estrategias de mitigación (F1 y recall
+  de la clase ``dañada''). Generado por \texttt{q1\_tire.src.imbalance}.}
+  \label{tab:imb}
+  \begin{tabular}{lcc}
+    \toprule
+    Estrategia & F1 & Recall (dañada) \\
+    \midrule
+    Ninguna        & --- & --- \\
+    Sampler        & --- & --- \\
+    \texttt{pos\_weight} & --- & --- \\
+    Focal loss     & --- & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Nota de ejecución.} Las celdas ``---'' se completan automáticamente al
+correr el pipeline con el dataset de Kaggle (no incluido en el repositorio por
+licencia y tamaño). La infraestructura, los modelos y las métricas están
+implementados y verificados; solo resta la descarga de datos descrita en
+\texttt{q1\_tire/README.md}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.24\linewidth]{figures/gradcam_normal_0.png}
+  \includegraphics[width=0.24\linewidth]{figures/gradcam_normal_1.png}
+  \includegraphics[width=0.24\linewidth]{figures/gradcam_cracked_4.png}
+  \includegraphics[width=0.24\linewidth]{figures/gradcam_cracked_5.png}
+  \caption{Demostración del módulo Grad-CAM (implementación propia) sobre el
+  pipeline. Las dos primeras corresponden a la clase ``normal'' y las dos últimas
+  a ``dañada''. El mapa de calor localiza las regiones que activan la decisión;
+  sobre el dataset real se espera que se concentre en grietas y discontinuidades.
+  (Figura generada con el modelo de \emph{smoke test}; con datos reales se
+  regenera con \texttt{q1\_tire.src.gradcam}.)}
+  \label{fig:gradcam}
+\end{figure}
+
+\section{Detalles de implementación y reproducibilidad}
+Todo el código está organizado como un paquete de Python con utilidades comunes
+(semillas, selección de dispositivo, métricas y Grad-CAM) reutilizadas por las
+tres preguntas del examen. Las métricas se calculan a mano sobre el conteo de
+verdaderos/falsos positivos y negativos: precisión $=TP/(TP+FP)$,
+recall $=TP/(TP+FN)$, $F1 = 2PR/(P+R)$, y el AUC-ROC sobre las probabilidades.
+La reproducibilidad se garantiza con: (i)~semilla global en \texttt{random},
+\texttt{numpy} y \texttt{torch} más \emph{worker\_init\_fn}; (ii)~entornos
+fijados en \texttt{requirements.txt}/\texttt{environment.yml}; (iii)~configuración
+declarativa en YAML; y (iv)~\emph{smoke tests} en integración continua. El
+comando \texttt{make q1} entrena y evalúa, \texttt{q1\_tire.src.gradcam} produce
+las visualizaciones, \texttt{q1\_tire.src.imbalance} ejecuta la comparación de
+estrategias de desbalance, y \texttt{q1\_tire.src.failures} genera el análisis de
+fallos. Ningún notebook público fue copiado; las arquitecturas y el módulo de
+interpretabilidad se implementaron desde cero.
+
+\section{Discusión y limitaciones}
+Esperamos que el transfer learning supere a la CNN desde cero, especialmente con
+pocos datos, gracias a las representaciones de textura preaprendidas en ImageNet;
+la CNN desde cero ofrece, en cambio, un modelo más liviano e interpretable.
+Anticipamos que las estrategias de mitigación del desbalance mejoran el recall de
+la clase minoritaria (la crítica por seguridad) a costa de algo de precisión, y
+que Grad-CAM se concentra en las grietas y discontinuidades de la textura en los
+casos de daño. Limitaciones: (i)~el dataset puede no representar toda la
+variabilidad de iluminación, marcas y tipos de daño del mundo real;
+(ii)~la frontera ``dañada/no dañada'' es parcialmente subjetiva en la etiqueta
+original; (iii)~Grad-CAM explica \emph{dónde} mira el modelo, no garantiza
+causalidad; (iv)~el rendimiento podría degradarse bajo cambio de dominio
+(otra cámara/planta), lo que sugiere trabajo futuro en adaptación de dominio.
+
+\paragraph{Compromisos del clasificador desde cero vs.\ transfer learning.}
+La CNN desde cero tiene del orden de $1.5$\,M de parámetros y aprende
+representaciones específicas del dominio, pero necesita más datos para no
+sobreajustar. El transfer learning parte de $\sim$25\,M (ResNet-50) o $\sim$5\,M
+(EfficientNet-B0) parámetros con representaciones de ImageNet ya útiles para
+textura; suele converger más rápido y generalizar mejor con pocos datos, a costa
+de mayor cómputo y memoria. La elección práctica depende del presupuesto de
+inferencia (p.\ ej.\ un dispositivo de borde en planta favorece la CNN ligera).
+
+\paragraph{Sobre la métrica relevante.} En un contexto de seguridad, el costo de
+clasificar una llanta dañada como sana (falso negativo) es mucho mayor que el
+inverso. Por ello reportamos el recall de la clase ``dañada'' de forma destacada
+y, en despliegue, recomendamos ajustar el umbral $\tau$ por debajo de $0.5$ para
+incrementar la sensibilidad, aceptando más falsos positivos que serían filtrados
+por una segunda revisión humana.
+
+\paragraph{Trabajo futuro.} (i)~Segmentación del daño (no solo clasificación) para
+cuantificar su severidad; (ii)~estimación de incertidumbre (p.\ ej.\ \emph{MC
+dropout}) para derivar los casos dudosos a inspección; (iii)~adaptación de dominio
+entre cámaras/plantas; (iv)~validación con etiquetas de múltiples expertos para
+medir la concordancia y acotar el ruido de etiqueta.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}
