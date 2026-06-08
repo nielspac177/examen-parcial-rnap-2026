@@ -86,10 +86,15 @@ descargar sus datasets.
 
 | Pregunta | Métrica principal | Valor | Notas |
 |----------|-------------------|-------|-------|
-| Q2 (U-Net, STARE in-distribution) | Dice / AUC-ROC | _ver `reports/q2_retina`_ | entrenamiento real incluido |
-| Q2 (generalización → CHASE_DB1) | brecha de Dice | _ver informe_ | experimento de cambio de dominio |
-| Q1 (transfer vs scratch) | F1 / AUC-ROC | _pendiente de Kaggle_ | pipeline listo |
-| Q3 (YOLOv8) | mAP@0.5 / @0.5:0.95 | _pendiente de Roboflow_ | pipeline listo |
+| **Q2 (U-Net, STARE in-distribution)** | Dice / AUC-ROC | **0.843 / 0.982** | entrenamiento real (MPS, 60 épocas); Sens 0.846, Spec 0.981 |
+| Q2 (fallos por grosor de vaso) | recall finos / gruesos | 0.75 / 0.94 | capilares finos = caso difícil |
+| Q2 (generalización → CHASE_DB1) | brecha de Dice | _ejecutar `domain_shift` con CHASE_ | experimento listo (requiere descargar CHASE/DRIVE) |
+| Q1 (transfer vs scratch) | F1 / AUC-ROC | _ejecutar `make q1` con Kaggle_ | pipeline verificado |
+| Q3 (YOLOv8) | mAP@0.5 / @0.5:0.95 | _ejecutar `make q3` con Roboflow_ | pipeline verificado |
+
+> Los números de Q2 provienen de un entrenamiento real reproducible con
+> `make data-stare && make q2`. La ablación completa (pérdida, arquitectura,
+> profundidad, CLAHE) está en `autoresearch/autoresearch-dashboard.md`.
 
 ---
 

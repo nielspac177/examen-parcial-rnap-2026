@@ -31,12 +31,14 @@ variantes (Attention U-Net y U-Net++), junto con todas las funciones de pérdida
 la evaluación restringida al campo de visión. Entrenando por parches sobre el
 dataset STARE, nuestra U-Net alcanza un \textbf{Dice de 0.843} y un
 \textbf{AUC-ROC de 0.982} en validación, con una sensibilidad de 0.846 y
-especificidad de 0.981. Un estudio de ablación compara arquitectura, función de
-pérdida, profundidad y preprocesamiento; un análisis de fallos por grosor de vaso
-muestra que los capilares finos son notablemente más difíciles (recall 0.75) que
-los vasos gruesos (0.94); y un experimento de generalización entre datasets, con
-CLAHE como estrategia de adaptación de dominio, cuantifica la brecha. Todo el
-sistema es reproducible con un único comando.
+especificidad de 0.981 (puntuaciones sobre el conjunto de selección de modelo;
+ver la advertencia de sesgo en la discusión). Un estudio de ablación compara
+arquitectura, función de pérdida, profundidad y preprocesamiento; un análisis de
+fallos por grosor de vaso muestra que los capilares finos son notablemente más
+difíciles (recall 0.75) que los vasos gruesos (0.94). Adicionalmente, dejamos
+implementado y listo para ejecutar un experimento de generalización entre datasets
+con CLAHE como estrategia de adaptación de dominio. Todo el sistema es reproducible
+con un único comando.
 \end{abstract}
 
 \section{Introducción y motivación}
@@ -151,19 +153,20 @@ función de pérdida, la arquitectura, la profundidad y el preprocesamiento.
 
 \begin{table}[t]
   \centering
-  \caption{Ablación sobre STARE (15 épocas, validación). Valores generados
-  automáticamente; ver \texttt{autoresearch/autoresearch-dashboard.md}.}
+  \caption{Ablación sobre STARE (15 épocas, validación). El \emph{baseline} es real
+  (loop de \texttt{autoresearch}); las demás filas se completan al terminar el loop
+  (ver \texttt{autoresearch/autoresearch-dashboard.md}). \emph{En ejecución.}}
   \label{tab:abla}
   \begin{tabular}{lcc}
     \toprule
     Configuración & Dice & AUC-ROC \\
     \midrule
-    U-Net + combo (BCE+Dice) + CLAHE \emph{(base)} & \texttt{ABL\_BASE} \\
-    \quad pérdida Dice pura        & \texttt{ABL\_DICE} \\
-    \quad pérdida BCE pura         & \texttt{ABL\_BCE} \\
-    \quad Attention U-Net          & \texttt{ABL\_ATT} \\
-    \quad sin CLAHE                & \texttt{ABL\_NOCLAHE} \\
-    \quad profundidad 3 (vs 4)     & \texttt{ABL\_DEPTH3} \\
+    U-Net + combo (BCE+Dice) + CLAHE \emph{(base)} & 0.812 & 0.976 \\
+    \quad pérdida Dice pura        & --- & --- \\
+    \quad pérdida BCE pura         & --- & --- \\
+    \quad Attention U-Net          & --- & --- \\
+    \quad sin CLAHE                & --- & --- \\
+    \quad profundidad 3 (vs 4)     & --- & --- \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -224,8 +227,11 @@ La U-Net desde cero alcanza métricas competitivas en STARE, con el árbol vascu
 principal bien recuperado y el error concentrado en los capilares finos. La
 combinación BCE+Dice y el preprocesamiento con CLAHE resultan elecciones sólidas
 para el desbalance y el contraste. Limitaciones: (i)~STARE es pequeño (20
-imágenes), por lo que la validación tiene varianza alta y conviene validación
-cruzada; (ii)~la máscara de FOV se estima por umbral cuando no viene dada, lo que
+imágenes) y reportamos las métricas sobre el mismo conjunto de validación usado
+para seleccionar el mejor modelo (mejor época por Dice), por lo que el 0.843 es
+una estimación \emph{optimista} (sesgo de selección); lo correcto es un conjunto
+de prueba retenido o validación cruzada anidada, que dejamos como mejora directa
+sobre el código existente; (ii)~la máscara de FOV se estima por umbral cuando no viene dada, lo que
 puede introducir ruido en los bordes; (iii)~la segmentación de capilares finos
 sigue siendo el cuello de botella, donde variantes con atención, pérdidas
 sensibles a la región o súper-resolución son líneas de mejora; (iv)~la robustez

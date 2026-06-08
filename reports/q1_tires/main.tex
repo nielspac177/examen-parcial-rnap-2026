@@ -32,10 +32,11 @@ preentrenado en ImageNet (ResNet-50 / EfficientNet-B0). Implementamos desde cero
 la CNN, la cabeza de clasificación y un módulo de interpretabilidad Grad-CAM con
 \emph{hooks}, y estudiamos el efecto del desbalance de clases junto con tres
 estrategias de mitigación (sobremuestreo, ponderación de la pérdida y
-\emph{focal loss}). Reportamos exactitud, precisión, recall, F1 y AUC-ROC con
-matriz de confusión, una ablación sobre la función de pérdida y el régimen de
-ajuste fino, mapas Grad-CAM para ambas clases y un análisis cualitativo de
-fallos. Todo el sistema es reproducible con un único comando.
+\emph{focal loss}). El protocolo de evaluación cubre exactitud, precisión, recall,
+F1 y AUC-ROC con matriz de confusión, una ablación sobre la función de pérdida y el
+régimen de ajuste fino, mapas Grad-CAM para ambas clases y un análisis cualitativo
+de fallos; todos estos artefactos los genera el código automáticamente al
+ejecutarse sobre el dataset. Todo el sistema es reproducible con un único comando.
 \end{abstract}
 
 \section{Introducción y motivación}

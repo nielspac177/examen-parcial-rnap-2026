@@ -57,7 +57,7 @@ benchmarks como COCO \cite{lin2014coco}. La \emph{focal loss} \cite{lin2017focal
 motiva el manejo del desbalance entre primer plano y fondo en detección. En
 seguridad de obra, Nath et~al.\ \cite{nath2020ppe} y Wu et~al.\ \cite{wu2019helmet}
 demostraron la detección de EPP/cascos con aprendizaje profundo y publicaron
-\emph{benchmarks}. Sobre las implicaciones, Mittelstadt \cite{mittal2020survey}
+\emph{benchmarks}. Sobre las implicaciones, Mittelstadt \cite{mittelstadt2019principles}
 analiza la ética de la IA en vigilancia, marco que adoptamos para discutir el
 despliegue.
 
@@ -79,7 +79,7 @@ con la región del torso. Si el dataset incluye clases explícitas de violación
 por fotograma es la tasa de cumplimiento $r = n_{\text{conformes}}/n_{\text{trab.}}$
 y la lista de cajas no conformes. El modo \texttt{strict} prioriza reducir falsos
 negativos: ante ausencia de evidencia de EPP, marca como no conforme; en modo no
-estricto se da el beneficio de la duda. El Algoritmo~\ref{alg:comp} resume la
+estricto se da el beneficio de la duda. El Algoritmo 1 (Figura~\ref{alg:comp}) resume la
 lógica y la Figura~\ref{fig:demo} muestra una demostración.
 
 \begin{figure}[t]
@@ -226,28 +226,59 @@ licencia. El código, el verificador, el análisis de oclusión y la demo están
 implementados y probados; la descarga se documenta en \texttt{q3\_ppe/README.md}.
 
 \section{Implicaciones éticas}
-\textbf{Falsos negativos vs.\ falsos positivos.} Un falso negativo (no detectar
-una violación) tiene costo de seguridad: da falsa tranquilidad y puede contribuir
-a una lesión; es el error más caro en un sistema de seguridad. Un falso positivo
-(marcar a quien sí cumple) genera fricción e injusticia laboral, sobre todo si se
-liga a sanciones. Nuestro verificador prioriza reducir falsos negativos
-(\texttt{strict}), apropiado para \emph{alertas} pero no para sanción automática:
-el umbral debe calibrarse con supervisión humana.
+Desplegar visión por computadora para vigilar el cumplimiento de normas de
+seguridad sobre personas reales conlleva responsabilidades que exceden el
+rendimiento del modelo. Analizamos tres ejes y proponemos una pauta de gobernanza.
 
-\textbf{Privacidad.} La videovigilancia de personas identificables es información
-sensible. Recomendamos minimización (procesamiento en el borde, sin almacenar
-video crudo), anonimización (difuminar rostros: solo importa la presencia de EPP,
-no la identidad), retención mínima y acceso auditado, además de consentimiento
-informado. Existe riesgo de \emph{function creep} (reutilizar el sistema para
-medir productividad), que debe limitarse por política y diseño.
+\subsection{Falsos negativos vs.\ falsos positivos}
+Un \textbf{falso negativo} (no detectar una violación real) tiene costo de
+seguridad: da falsa tranquilidad, normaliza el riesgo y puede contribuir a una
+lesión grave o mortal; es el error más caro en un sistema cuyo propósito es
+proteger vidas. Un \textbf{falso positivo} (marcar como infractor a quien sí
+cumple) tiene costo humano y organizacional: genera fricción, erosiona la
+confianza, y si se conecta a sanciones produce injusticia laboral e incentiva el
+sabotaje o la desactivación del sistema. Estos dos errores se intercambian
+mediante el umbral de decisión: bajar el umbral de ``no conforme'' reduce falsos
+negativos a costa de más falsos positivos. La elección del \emph{punto de
+operación} no es técnica sino una decisión socio-técnica que debe tomarse con los
+responsables de seguridad y los representantes de los trabajadores, explicitando
+el costo relativo de cada error. Por defecto, nuestro verificador opera en modo
+\texttt{strict} (sesgado a reducir falsos negativos), lo cual es razonable para
+\emph{alertas internas} pero \textbf{no} para sanciones automáticas. Recomendamos
+fijar el punto de operación sobre una curva precisión--recall medida en datos de
+la obra real, revisarlo periódicamente, y mantener un humano que valide cada
+alerta antes de cualquier consecuencia para el trabajador.
 
-\textbf{Sesgos.} Los datasets sobre-representan ciertos entornos, iluminaciones,
-fenotipos y colores de EPP; el modelo puede fallar sistemáticamente con grupos
-poco representados, trasladando ese sesgo a decisiones de seguridad. El desbalance
-hace que el detector vea pocas violaciones reales. Mitigaciones: auditar el
-rendimiento por subgrupos, aumentar datos de los casos minoritarios y reportar la
-incertidumbre. Recomendación: desplegar como asistente con humano en el bucle,
-con métricas de error publicadas y revisión periódica de sesgos.
+\subsection{Privacidad}
+La videovigilancia de personas identificables es información sensible y, en muchas
+jurisdicciones, regulada. Aplicamos el principio de \emph{minimización de datos}:
+procesar en el borde, no almacenar video crudo y conservar solo estadísticas
+agregadas (p.\ ej.\ tasa de cumplimiento por turno). Recomendamos
+\emph{anonimización} —difuminar rostros y rasgos identificables, ya que el sistema
+solo necesita la presencia de EPP, no la identidad—, retención mínima con borrado
+automático, control de acceso auditado y, fundamentalmente, \emph{consentimiento
+informado y transparencia}: los trabajadores deben conocer qué se mide, con qué
+fin, quién accede y cómo apelar una marca incorrecta. Debe existir un proceso de
+apelación y rectificación. Un riesgo central es el \emph{function creep}: un
+sistema instalado ``para seguridad'' puede reutilizarse para medir productividad o
+disciplinar; esto debe prohibirse por política escrita y limitarse por diseño
+(p.\ ej.\ no exponer identidades ni marcas de tiempo individuales).
+
+\subsection{Sesgos por la distribución de los datos}
+Los datasets públicos de EPP sobre-representan ciertos entornos, condiciones de
+iluminación, fenotipos y colores/estilos de casco y chaleco. Un modelo entrenado
+sobre ellos puede fallar sistemáticamente con trabajadores de apariencia, ropa o
+condiciones poco representadas, trasladando ese sesgo a decisiones de seguridad
+que afectan de forma desigual a distintos grupos. El fuerte \emph{desbalance}
+(las violaciones reales son escasas) agrava el problema: el detector ve pocos
+ejemplos justo de la clase crítica. Como protocolo de equidad proponemos:
+(i)~evaluar el rendimiento \emph{desagregado por subgrupos} relevantes (no por
+identidad, sino por condiciones como turno, zona, iluminación) y publicar las
+disparidades; (ii)~aumentar y reponderar los casos minoritarios; (iii)~reportar la
+incertidumbre y abstenerse cuando la confianza sea baja en lugar de forzar una
+decisión. La recomendación global de despliegue es operar el sistema como un
+\textbf{asistente con humano en el bucle}, con métricas de error publicadas,
+auditoría periódica de sesgos y sin automatizar consecuencias punitivas.
 
 \section{Detalles de implementación y reproducibilidad}
 El verificador de cumplimiento (\texttt{q3\_ppe/src/compliance.py}) opera así para

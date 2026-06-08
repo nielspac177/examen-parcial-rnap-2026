@@ -1,1 +1,3 @@
 {"type": "config", "name": "q2-vessel-dice", "metricName": "dice_val", "metricUnit": "Dice", "bestDirection": "higher"}
+{"run": 1, "metric": 0.812359, "metrics": {"auc_val": 0.975861}, "status": "keep", "description": "baseline: U-Net + combo BCE+Dice + CLAHE", "timestamp": 1780879235, "segment": 0}
+{"run": 2, "metric": 0.751019, "metrics": {"auc_val": 0.943259}, "status": "discard", "description": "p\u00e9rdida Dice pura", "timestamp": 1780879721, "segment": 0}
