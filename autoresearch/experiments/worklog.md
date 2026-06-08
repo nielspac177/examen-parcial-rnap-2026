@@ -13,3 +13,23 @@ Cada experimento entrena 15 épocas con la misma partición (seed=42).
 - auc=0.9433, duración=486s
 - delta vs baseline: -6.1%
 
+### Run 3: pérdida BCE pura — dice=0.7494 (DISCARD)
+- config: q2_retina/configs/ar_bce.yaml
+- auc=0.9588, duración=466s
+- delta vs baseline: -6.3%
+
+### Run 4: Attention U-Net — dice=0.8288 (KEEP)
+- config: q2_retina/configs/ar_attention.yaml
+- auc=0.9807, duración=489s
+- delta vs baseline: +1.6%
+
+### Run 5: sin CLAHE — dice=0.7853 (DISCARD)
+- config: q2_retina/configs/ar_noclahe.yaml
+- auc=0.9719, duración=432s
+- delta vs baseline: -2.7%
+
+### Run 6: profundidad 3 (vs 4) — dice=0.8116 (DISCARD)
+- config: q2_retina/configs/ar_depth3.yaml
+- auc=0.9781, duración=396s
+- delta vs baseline: -0.1%
+

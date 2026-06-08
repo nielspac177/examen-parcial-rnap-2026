@@ -29,9 +29,18 @@ informe de Q2.
 - Comparación justa: misma partición (seed=42), mismo presupuesto de épocas salvo
   que la idea sea precisamente cambiar el presupuesto.
 
-## Qué se ha probado
-- (baseline) U-Net, base=32, depth=4, pérdida combo BCE+Dice, CLAHE on.
-- Ver `experiments/worklog.md` y `autoresearch-dashboard.md` para el detalle.
+## Qué se ha probado (segmento 0, 15 épocas c/u sobre STARE)
+- **baseline** U-Net combo BCE+Dice + CLAHE → Dice 0.8124 (keep).
+- pérdida Dice pura → 0.7510 (discard, −6.1%).
+- pérdida BCE pura → 0.7494 (discard, −6.3%).
+- **Attention U-Net** → 0.8288 (keep, +1.6%, mejor).
+- sin CLAHE → 0.7853 (discard, −2.7% → CLAHE ayuda).
+- profundidad 3 vs 4 → 0.8116 (discard, ≈ igual).
+
+Conclusiones: la pérdida combinada >> puras; CLAHE aporta ~2.7 pts; la atención
+mejora ligeramente. Próximas ideas: Tversky para subir recall de capilares,
+parche 128, dropout 0.0/0.2, U-Net++. Ver `experiments/worklog.md` y
+`autoresearch-dashboard.md`.
 
 ## Ideas candidatas
 - Variantes arquitectónicas: attention_unet, unet++, profundidad 3 vs 4 vs 5.

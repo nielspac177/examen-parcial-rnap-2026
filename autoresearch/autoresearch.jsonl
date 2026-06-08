@@ -1,3 +1,7 @@
 {"type": "config", "name": "q2-vessel-dice", "metricName": "dice_val", "metricUnit": "Dice", "bestDirection": "higher"}
 {"run": 1, "metric": 0.812359, "metrics": {"auc_val": 0.975861}, "status": "keep", "description": "baseline: U-Net + combo BCE+Dice + CLAHE", "timestamp": 1780879235, "segment": 0}
 {"run": 2, "metric": 0.751019, "metrics": {"auc_val": 0.943259}, "status": "discard", "description": "p\u00e9rdida Dice pura", "timestamp": 1780879721, "segment": 0}
+{"run": 3, "metric": 0.749428, "metrics": {"auc_val": 0.958759}, "status": "discard", "description": "p\u00e9rdida BCE pura", "timestamp": 1780880187, "segment": 0}
+{"run": 4, "metric": 0.828757, "metrics": {"auc_val": 0.980725}, "status": "keep", "description": "Attention U-Net", "timestamp": 1780880676, "segment": 0}
+{"run": 5, "metric": 0.78534, "metrics": {"auc_val": 0.971928}, "status": "discard", "description": "sin CLAHE", "timestamp": 1780881107, "segment": 0}
+{"run": 6, "metric": 0.81162, "metrics": {"auc_val": 0.978129}, "status": "discard", "description": "profundidad 3 (vs 4)", "timestamp": 1780881503, "segment": 0}

@@ -1,0 +1,56 @@
+[
+  {
+    "run": 1,
+    "dice": 0.812359,
+    "auc": 0.975861,
+    "status": "keep",
+    "desc": "baseline: U-Net + combo BCE+Dice + CLAHE",
+    "config": "q2_retina/configs/ar_base.yaml",
+    "dur": 539.8801748752594
+  },
+  {
+    "run": 2,
+    "dice": 0.751019,
+    "auc": 0.943259,
+    "status": "discard",
+    "desc": "p\u00e9rdida Dice pura",
+    "config": "q2_retina/configs/ar_dice.yaml",
+    "dur": 485.8544661998749
+  },
+  {
+    "run": 3,
+    "dice": 0.749428,
+    "auc": 0.958759,
+    "status": "discard",
+    "desc": "p\u00e9rdida BCE pura",
+    "config": "q2_retina/configs/ar_bce.yaml",
+    "dur": 465.87051916122437
+  },
+  {
+    "run": 4,
+    "dice": 0.828757,
+    "auc": 0.980725,
+    "status": "keep",
+    "desc": "Attention U-Net",
+    "config": "q2_retina/configs/ar_attention.yaml",
+    "dur": 488.5323829650879
+  },
+  {
+    "run": 5,
+    "dice": 0.78534,
+    "auc": 0.971928,
+    "status": "discard",
+    "desc": "sin CLAHE",
+    "config": "q2_retina/configs/ar_noclahe.yaml",
+    "dur": 431.7093548774719
+  },
+  {
+    "run": 6,
+    "dice": 0.81162,
+    "auc": 0.978129,
+    "status": "discard",
+    "desc": "profundidad 3 (vs 4)",
+    "config": "q2_retina/configs/ar_depth3.yaml",
+    "dur": 395.8897223472595
+  }
+]

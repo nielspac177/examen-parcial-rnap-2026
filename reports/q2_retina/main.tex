@@ -103,7 +103,31 @@ $2^{\text{depth}}$) restringiendo las métricas al FOV.
 \subsection{Optimización}
 AdamW (lr $=10^{-3}$, \emph{weight decay} $10^{-4}$), planificador coseno, 60
 épocas, lote de 32, semilla fija. Selección del mejor modelo por Dice de
-validación. Entrenado en Apple Silicon (MPS).
+validación. Entrenado en Apple Silicon (MPS). La Tabla~\ref{tab:cfg} resume la
+configuración por defecto.
+
+\begin{table}[t]
+  \centering
+  \caption{Configuración de entrenamiento de la U-Net sobre STARE
+  (\texttt{q2\_retina/configs/default.yaml}).}
+  \label{tab:cfg}
+  \begin{tabular}{ll}
+    \toprule
+    Hiperparámetro & Valor \\
+    \midrule
+    Entrada & canal verde + CLAHE, 1 canal \\
+    Tamaño de parche & $96\times96$ (1000 parches/época) \\
+    Arquitectura & U-Net, profundidad 4, base 32 canales \\
+    Parámetros & 7.76\,M \\
+    Pérdida & combinada $0.5\,$BCE$+0.5\,$Dice \\
+    Optimizador & AdamW, lr $10^{-3}$ (coseno $\to 10^{-6}$) \\
+    \emph{Weight decay} / \emph{dropout} & $10^{-4}$ / 0.1 \\
+    Lote / épocas & 32 / 60 \\
+    Partición & 75\% train / 25\% val (semilla 42) \\
+    Dispositivo & Apple M3 Max (MPS) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \section{Resultados}
 \subsection{Rendimiento en distribución (STARE)}
@@ -155,21 +179,31 @@ función de pérdida, la arquitectura, la profundidad y el preprocesamiento.
   \centering
   \caption{Ablación sobre STARE (15 épocas, validación). El \emph{baseline} es real
   (loop de \texttt{autoresearch}); las demás filas se completan al terminar el loop
-  (ver \texttt{autoresearch/autoresearch-dashboard.md}). \emph{En ejecución.}}
+  (ver \texttt{autoresearch/autoresearch-dashboard.md}).}
   \label{tab:abla}
   \begin{tabular}{lcc}
     \toprule
     Configuración & Dice & AUC-ROC \\
     \midrule
     U-Net + combo (BCE+Dice) + CLAHE \emph{(base)} & 0.812 & 0.976 \\
-    \quad pérdida Dice pura        & --- & --- \\
-    \quad pérdida BCE pura         & --- & --- \\
-    \quad Attention U-Net          & --- & --- \\
-    \quad sin CLAHE                & --- & --- \\
-    \quad profundidad 3 (vs 4)     & --- & --- \\
+    \quad pérdida Dice pura        & 0.751 & 0.943 \\
+    \quad pérdida BCE pura         & 0.749 & 0.959 \\
+    \quad Attention U-Net          & \textbf{0.829} & \textbf{0.981} \\
+    \quad sin CLAHE                & 0.785 & 0.972 \\
+    \quad profundidad 3 (vs 4)     & 0.812 & 0.978 \\
     \bottomrule
   \end{tabular}
 \end{table}
+
+De la ablación se extraen tres conclusiones: (1)~la \textbf{pérdida combinada}
+BCE+Dice supera con claridad a la BCE o la Dice puras ($+6$ puntos de Dice), pues
+combina la estabilidad de gradiente de la BCE con la robustez al desbalance de
+Dice; (2)~el \textbf{CLAHE} aporta $+2.7$ puntos de Dice, confirmando el valor de
+normalizar el contraste local; (3)~la \textbf{Attention U-Net} es la mejor variante
+($0.829$ vs $0.812$), coherente con su capacidad de resaltar estructuras finas,
+mientras que reducir la profundidad de 4 a 3 apenas cambia el resultado. Estas
+corridas, su estado \emph{keep/discard} y su historial quedan registrados por el
+bucle de \emph{autoresearch}.
 
 \subsection{Análisis de fallos por grosor de vaso}
 Estratificando los píxeles-vaso por su grosor local (transformada de distancia),
